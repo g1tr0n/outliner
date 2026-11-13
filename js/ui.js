@@ -20,7 +20,8 @@ import { selectMethods, clipItems } from './select.js';
 const $ = (sel, el = document) => el.querySelector(sel);
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 const narrow = () => matchMedia('(max-width: 800px)').matches;
-const RECENT_MOVES = 5; // recent documents listed in the Move dialog
+const RECENT_MOVES = 5; // recent documents and lines listed in the Move dialog
+const MOVE_RESULTS = 100; // most search results listed there
 
 export class UI {
   constructor(outline, { onChange, prefs }) {
@@ -565,29 +566,65 @@ export class UI {
     input.focus();
   }
 
+  // Can the item being moved go under target (a document or a line)?
+  moveTargetOk(target) {
+    const t = this.o.get(target);
+    if (!t || t.f || target === this.moveId || this.o.isAncestor(this.moveId, target)) return false;
+    if (this.o.isDoc(target)) return true;
+    return !!this.o.docOf(target) && !t.tb && !this.o.isRow(target) && !this.o.isCell(target);
+  }
+
+  // "To Do › Immediate" for a line, the name for a document.
+  moveLabel(target) {
+    const doc = this.o.docOf(target);
+    const chain = [...this.o.ancestors(target).filter((a) => this.o.docOf(a.id) === doc), this.o.get(target)];
+    return chain.map((n, i) => n.t || (i ? '…' : 'Untitled'));
+  }
+
   renderMoveList() {
-    const q = this.moveDlg.querySelector('input').value.toLowerCase();
+    const q = this.moveDlg.querySelector('input').value.toLowerCase().trim();
     const here = this.o.docOf(this.moveId)?.id;
-    const path = (d) => this.o.ancestors(d.id).filter((a) => a.f).map((a) => a.t || 'Untitled folder');
-    const docs = this.o.allDocs().filter((d) => (d.t || 'Untitled').toLowerCase().includes(q));
-    // Not while filtering: the typed name already narrows the list.
+    const folders = (d) => this.o.ancestors(d.id).filter((a) => a.f).map((a) => a.t || 'Untitled folder');
+    let found;
+    if (!q) found = this.o.allDocs();
+    else {
+      // Documents whose name matches and lines (in any document) whose text
+      // matches; shortest paths first.
+      found = [];
+      const walk = (pid, depth) => {
+        for (const n of this.o.children(pid)) {
+          if (n.tb || n.id === this.moveId || (n.d && !this.prefs.showDone)) continue;
+          if (n.t && n.t.toLowerCase().includes(q)) found.push({ n, depth });
+          walk(n.id, depth + 1);
+        }
+      };
+      for (const d of this.o.allDocs()) {
+        if ((d.t || 'Untitled').toLowerCase().includes(q)) found.push({ n: d, depth: 0 });
+        walk(d.id, 1);
+      }
+      found = found.sort((a, b) => a.depth - b.depth).slice(0, MOVE_RESULTS).map((f) => f.n);
+    }
+    // Not while filtering: the typed text already narrows the list.
     const recent = q ? [] : load('recentMoves', [])
-      .filter((id) => id !== here && this.o.isDoc(id))
+      .filter((id) => id !== here && this.moveTargetOk(id))
       .slice(0, RECENT_MOVES)
       .map((id) => this.o.get(id));
     let first = true;
-    const li = (d) => {
-      const p = path(d);
+    const li = (n) => {
       const cls = first ? 'sel' : '';
       first = false;
-      return `<li data-doc="${d.id}" class="${cls}">${ICON_DOC}<span>${esc(d.t || 'Untitled')}</span>` +
-        (p.length ? `<small>${esc(p.join(' / '))}</small>` : '') + (d.id === here ? '<small>(current)</small>' : '') + `</li>`;
+      const isDoc = this.o.isDoc(n.id);
+      const p = isDoc ? folders(n) : [];
+      const label = this.moveLabel(n.id).map(esc).join('<i> › </i>');
+      return `<li data-to="${n.id}" class="${cls}">${isDoc ? ICON_DOC : '<b class="ico dot"></b>'}<span>${label}</span>` +
+        (p.length ? `<small>${esc(p.join(' / '))}</small>` : '') + (n.id === here ? '<small>(current)</small>' : '') + `</li>`;
     };
-    const html = recent.map(li).join('') + (recent.length ? '<li class="sep" aria-hidden="true"></li>' : '') + docs.map(li).join('');
-    this.moveDlg.querySelector('ul').innerHTML = html || '<li class="none">No matching documents</li>';
+    const html = recent.map(li).join('') + (recent.length ? '<li class="sep" aria-hidden="true"></li>' : '') + found.map(li).join('');
+    this.moveDlg.querySelector('ul').innerHTML = html || '<li class="none">Nothing matches</li>';
   }
 
-  // Remember a document items were moved to (newest first), for the Move dialog.
+  // Remember a document or line items were moved to (newest first), for the
+  // Move dialog.
   noteMove(docId) {
     // One more than is shown: the current document is left out of the list.
     save('recentMoves', [docId, ...load('recentMoves', []).filter((id) => id !== docId)].slice(0, RECENT_MOVES + 1));
@@ -595,19 +632,35 @@ export class UI {
 
   moveTo(docId) {
     const id = this.moveId;
+    if (!docId || !this.o.get(id) || !this.moveTargetOk(docId)) return this.moveDlg.close();
     this.moveDlg.close();
-    if (!docId || !this.o.get(id)) return;
     this.noteMove(docId);
     const els = [...this.main.querySelectorAll('.text')];
     const mine = (el) => el.dataset.id === id || this.o.isAncestor(id, el.dataset.id);
     const i = els.findIndex(mine);
     const nb = els.slice(i).find((el) => !mine(el) && el.dataset.id) || els.slice(0, i).reverse().find((el) => el.dataset.id);
-    const name = this.o.get(docId).t || 'Untitled';
+    const name = this.moveLabel(docId).join(' › ');
     this.op(() => {
-      if (!this.placeItem(id, docId, 'child')) return false; // top of the document
+      if (!this.placeItem(id, docId, 'child')) return false; // top of the document or line
       return nb && this.o.get(nb.dataset.id) && this.textEl(nb.dataset.id) !== null ? { id: nb.dataset.id, off: 'end' } : null;
     });
     this.toast(`Moved to “${name}”`);
+  }
+
+  // Scroll so the caret in the focused line is visible between the header
+  // and the toolbar / keyboard.
+  revealCaret() {
+    const el = document.activeElement;
+    if (!el || !el.isContentEditable || !this.main.contains(el)) return;
+    const sel = getSelection();
+    let r = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
+    if (!r || (!r.top && !r.bottom)) r = el.getBoundingClientRect(); // empty line
+    const vv = window.visualViewport;
+    const top = $('header').getBoundingClientRect().bottom + 8;
+    let bottom = (vv ? vv.offsetTop + vv.height : innerHeight) - 8;
+    if (this.toolbar.offsetHeight) bottom = Math.min(bottom, this.toolbar.getBoundingClientRect().top - 8);
+    if (r.bottom > bottom) scrollBy(0, r.bottom - bottom);
+    else if (r.top < top) scrollBy(0, r.top - top);
   }
 
   toast(msg) {
@@ -1294,12 +1347,24 @@ export class UI {
       if (b) this.tableCommand(b.dataset.tcmd, id);
     });
 
+    // On phones the keyboard shrinks the window when it slides up; keep the
+    // line being edited in view above it (and above the toolbar).
+    let revealTimer = 0;
+    const reveal = () => {
+      clearTimeout(revealTimer);
+      revealTimer = setTimeout(() => this.revealCaret(), 50);
+    };
+    addEventListener('resize', reveal);
+    window.visualViewport?.addEventListener('resize', reveal);
+    // The toolbar appears when editing starts and could cover the line tapped.
+    m.addEventListener('focusin', reveal);
+
     // Move-to-document dialog
     const moveInput = this.moveDlg.querySelector('input');
     const moveList = this.moveDlg.querySelector('ul');
     moveInput.addEventListener('input', () => this.renderMoveList());
     moveInput.addEventListener('keydown', (e) => {
-      const items = [...moveList.querySelectorAll('li[data-doc]')];
+      const items = [...moveList.querySelectorAll('li[data-to]')];
       let i = items.findIndex((li) => li.classList.contains('sel'));
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -1308,12 +1373,12 @@ export class UI {
         items[i]?.scrollIntoView({ block: 'nearest' });
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        if (items[i]) this.moveTo(items[i].dataset.doc);
+        if (items[i]) this.moveTo(items[i].dataset.to);
       }
     });
     moveList.addEventListener('click', (e) => {
-      const li = e.target.closest('li[data-doc]');
-      if (li) this.moveTo(li.dataset.doc);
+      const li = e.target.closest('li[data-to]');
+      if (li) this.moveTo(li.dataset.to);
     });
     this.moveDlg.addEventListener('close', () => {
       if (this.moveId && this.o.get(this.moveId) && this.textEl(this.moveId)) this.focus(this.moveId);

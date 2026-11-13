@@ -22,6 +22,8 @@
   --fs: 17px; /* outline text size (Settings → Text size) */
   --mark: #fff2a8;
   --sel: rgba(47, 111, 219, .16);
+  --pick: rgba(47, 111, 219, .24); /* chosen entry in a list (Move dialog) */
+  --strong: #000; /* document title and header */
   --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
   color-scheme: light;
 }
@@ -31,6 +33,8 @@
 :root[data-theme="dark"] {
   --mark: rgba(255, 214, 0, .32);
   --sel: rgba(110, 162, 255, .2);
+  --pick: rgba(110, 162, 255, .42);
+  --strong: #fff;
   --bg: #1f2328;
   --fg: #e6e8eb;
   --muted: #8b939d;
@@ -56,6 +60,8 @@
   :root[data-theme="system"] {
     --mark: rgba(255, 214, 0, .32);
     --sel: rgba(110, 162, 255, .2);
+    --pick: rgba(110, 162, 255, .42);
+    --strong: #fff;
     --bg: #1f2328;
     --fg: #e6e8eb;
     --muted: #8b939d;
@@ -94,7 +100,7 @@ header {
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; gap: 8px;
   padding: 8px 16px;
-  background: var(--bg);
+  background: var(--bg); color: var(--strong);
   border-bottom: 1px solid var(--line);
 }
 .icon {
@@ -110,10 +116,10 @@ header {
 .nav-btn + .nav-btn { margin-left: -8px; }
 #crumbs {
   flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  font-size: 14px; color: var(--muted);
+  font-size: 14px; color: var(--strong);
 }
-#crumbs a { color: var(--muted); text-decoration: none; }
-#crumbs a:hover { color: var(--fg); text-decoration: underline; }
+#crumbs a { color: var(--strong); text-decoration: none; }
+#crumbs a:hover { text-decoration: underline; }
 #crumbs .sep { margin: 0 6px; }
 #search {
   width: 180px; min-width: 0; flex: 0 1 180px;
@@ -248,7 +254,7 @@ main {
 .title-line { display: flex; align-items: flex-start; margin: 0 0 12px; }
 .title {
   flex: 1; min-width: 0;
-  font-size: 1.6em; font-weight: 650; line-height: 1.3;
+  font-size: 1.6em; font-weight: 650; line-height: 1.3; color: var(--strong);
   outline: none; min-height: 1.3em;
 }
 .doc-menu {
@@ -468,8 +474,13 @@ body.file-drop::after {
 }
 #move ul { list-style: none; margin: 10px 0 0; padding: 0; max-height: 50vh; overflow-y: auto; }
 #move li { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; cursor: pointer; }
-#move li.sel, #move li:hover { background: var(--hover); }
+#move li:hover { background: var(--hover); }
+#move li.sel { background: var(--pick); }
 #move li .ico { width: 16px; height: 16px; flex: none; color: var(--muted); }
+#move li > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#move li > span i { font-style: normal; color: var(--muted); }
+#move li .dot::before { content: ""; display: block; width: 6px; height: 6px; margin: 5px; border-radius: 50%; background: currentColor; }
+#move li small { flex: none; }
 #move li small { color: var(--muted); margin-left: auto; font-size: 12px; }
 #move li.none { color: var(--muted); cursor: default; }
 #move li.sep, #move li.sep:hover { height: 1px; padding: 0; margin: 6px 8px; border-radius: 0; background: var(--line); cursor: default; }
@@ -508,6 +519,8 @@ body.file-drop::after {
 .fb:active { background: var(--hover); }
 @media (pointer: coarse), (max-width: 600px) {
   body.editing #toolbar { display: flex; }
+  /* Keep lines scrolled into view clear of the header and the toolbar. */
+  html { scroll-padding: 56px 0 calc(64px + env(safe-area-inset-bottom)); }
   #search { flex-basis: 120px; }
 }
 
