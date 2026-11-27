@@ -238,9 +238,6 @@ export class Drag {
       };
     });
     this.byItem = new Map(this.lines.map((l) => [l.item, l]));
-    const tops = this.lines.filter((l) => l.item.parentElement.classList.contains('list'));
-    const last = tops[tops.length - 1];
-    this.listEnd = last ? { line: last, bottom: last.item.getBoundingClientRect().bottom + top } : null;
   }
 
   itemTarget() {
@@ -252,12 +249,9 @@ export class Drag {
     const y = s.y + scrollY;
     const allowed = (id) => id !== s.id && !this.ui.o.isAncestor(s.id, id);
 
-    // Above the first line: the first item. Below them all: the last item.
+    // Above the first line: the first item. Below them all is handled like the
+    // space under the last line (the level comes from the pointer's x).
     if (y < lines[0].top) return $('#outline .title') ? { id: this.ui.zoom, where: 'child' } : null;
-    if (this.listEnd && y > this.listEnd.bottom) {
-      const { id } = this.listEnd.line;
-      return allowed(id) ? { id, where: 'after' } : null;
-    }
 
     // The last line starting above the pointer (a table's cells belong to it).
     let lo = 0;
