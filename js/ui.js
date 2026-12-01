@@ -9,7 +9,7 @@
 // an item inside one (`zoom`); the sidebar lists the documents.
 
 import { ROOT } from './model.js';
-import { format, esc, isInlineImages } from './format.js';
+import { format, esc, isInlineImages, markers } from './format.js';
 import { load, save } from './store.js';
 import { Drag } from './drag.js';
 import { tableMethods } from './table.js';
@@ -1200,16 +1200,15 @@ export class UI {
           this.split(id, Math.min(off ?? el.textContent.length, el.textContent.length));
           return;
         }
-        case 'deleteContentBackward': {
-          if (getSelection().isCollapsed && getCaret(el) === 0) {
-            if (this.backspace(id)) e.preventDefault();
-            return;
-          }
-          break;
-        }
+        case 'deleteContentBackward':
         case 'deleteContentForward': {
-          if (getSelection().isCollapsed && getCaret(el) === el.textContent.length) {
-            if (this.joinNext(id)) e.preventDefault();
+          // At the start (or end) of the line, joins it with the one above
+          // (or below). Hidden formatting marks there don't count as text.
+          const fwd = e.inputType === 'deleteContentForward';
+          if (getSelection().isCollapsed && atTextEdge(el, fwd)) {
+            e.preventDefault();
+            if (fwd) this.joinNext(id);
+            else this.backspace(id);
             return;
           }
           break;
@@ -1217,6 +1216,7 @@ export class UI {
         case 'historyUndo': e.preventDefault(); return this.undo();
         case 'historyRedo': e.preventDefault(); return this.undo(true);
       }
+      if (this.keepMarks(e, el, id)) return;
       this.checkpoint('text', id);
     });
 
@@ -1438,6 +1438,76 @@ export class UI {
     }
   }
 
+  // A deletion that would remove hidden formatting marks (**, `, [](…)…) of a
+  // span it only partly covers: delete the visible text but keep the marks,
+  // so the rest of the span stays formatted. A span whose visible text all
+  // goes loses its marks too. Returns true if it did the edit itself.
+  keepMarks(e, el, id) {
+    const type = e.inputType;
+    const sel = getSelection();
+    const single = sel.isCollapsed && (type === 'deleteContentBackward' || type === 'deleteContentForward');
+    if (!type.startsWith('delete') && !(sel.isCollapsed === false && (type === 'insertText' || type === 'insertReplacementText'))) return false;
+    if (document.body.classList.contains('show-md')) return false;
+    const t = el.textContent;
+    const { spans, hidden } = hiddenMarks(t);
+    if (!spans.length) return false;
+    // Always done here when there are hidden marks: the browser also removes
+    // hidden marks right next to what it deletes.
+    let s, end;
+    if (single) {
+      // Backspace / Delete: the nearest character that can be seen.
+      const c = getCaret(el);
+      if (c === null) return false;
+      if (type === 'deleteContentBackward') {
+        s = c - 1;
+        while (hidden.has(s)) s--;
+        if (s > 0 && /[\uDC00-\uDFFF]/.test(t[s])) s--;
+      } else {
+        s = c;
+        while (hidden.has(s)) s++;
+      }
+      end = s + (/[\uD800-\uDBFF]/.test(t[s]) ? 2 : 1);
+    } else {
+      const r = sel.isCollapsed ? e.getTargetRanges()[0] : sel.getRangeAt(0);
+      if (!r) return false;
+      s = textOffset(el, r.startContainer, r.startOffset);
+      end = textOffset(el, r.endContainer, r.endOffset);
+    }
+    // A span that is all marks (a bare image link) goes as a whole.
+    for (const sp of spans) {
+      if (sp.atomic && sp.start < end && sp.end > s) {
+        s = Math.min(s, sp.start);
+        end = Math.max(end, sp.end);
+      }
+    }
+    const drop = new Set();
+    for (let k = s; k < end; k++) if (!hidden.has(k)) drop.add(k);
+    for (const sp of spans) {
+      let hit = false, left = false;
+      for (let k = sp.start; k < sp.end; k++) {
+        if (hidden.has(k)) continue;
+        if (drop.has(k)) hit = true;
+        else left = true;
+      }
+      if ((hit && !left) || (sp.start >= s && sp.end <= end)) {
+        for (const [a, b] of sp.marks) for (let k = a; k < b; k++) drop.add(k);
+      }
+    }
+    e.preventDefault();
+    this.checkpoint('text', id);
+    let out = '';
+    let at = 0;
+    for (let k = 0; k <= t.length; k++) {
+      if (k === s) at = out.length;
+      if (k < t.length && !drop.has(k)) out += t[k];
+    }
+    const ins = type.startsWith('insert') ? e.data ?? e.dataTransfer?.getData('text/plain') ?? '' : '';
+    el.innerHTML = format(out.slice(0, at) + ins + out.slice(at));
+    this.syncText(el);
+    setCaret(el, at + ins.length);
+    return true;
+  }
+
   syncText(el) {
     let t = el.textContent;
     if (t.includes('\n')) {
@@ -1588,6 +1658,43 @@ export function getCaret(el) {
   r.selectNodeContents(el);
   r.setEnd(sel.focusNode, sel.focusOffset);
   return r.toString().length;
+}
+
+// The formatted spans of text (from markers()) and the character offsets of
+// their hidden marks. A span with nothing but marks (a bare image link shows
+// as a chip) is marked atomic and its characters count as visible.
+function hiddenMarks(text) {
+  const spans = markers(text);
+  const hidden = new Set();
+  for (const sp of spans) {
+    const size = sp.marks.reduce((n, [a, b]) => n + b - a, 0);
+    sp.atomic = size === sp.end - sp.start;
+    if (!sp.atomic) for (const [a, b] of sp.marks) for (let k = a; k < b; k++) hidden.add(k);
+  }
+  return { spans, hidden };
+}
+
+// Characters in el before a DOM position.
+function textOffset(el, node, offset) {
+  const r = document.createRange();
+  r.selectNodeContents(el);
+  r.setEnd(node, offset);
+  return r.toString().length;
+}
+
+// Is the caret at the start (or end) of el's text, not counting formatting
+// marks that are hidden?
+function atTextEdge(el, fwd) {
+  const c = getCaret(el);
+  if (c === null) return false;
+  const t = el.textContent;
+  const hidden = document.body.classList.contains('show-md') ? new Set() : hiddenMarks(t).hidden;
+  if (fwd) {
+    for (let k = c; k < t.length; k++) if (!hidden.has(k)) return false;
+  } else {
+    for (let k = c - 1; k >= 0; k--) if (!hidden.has(k)) return false;
+  }
+  return true;
 }
 
 // A formatting marker (**, __, [](…)) that is hidden while editing.

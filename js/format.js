@@ -65,6 +65,29 @@ export function format(text) {
   return out + esc(text.slice(last));
 }
 
+// Where format() puts its hidden markup, as one entry per formatted span:
+// { start, end, marks: [[from, to], …] } in character offsets of text.
+// Editing uses it to keep a deletion from removing half of a pair.
+export function markers(text, base = 0, out = []) {
+  if (!text) return out;
+  for (const m of text.matchAll(RE)) {
+    const [s, imgCap, imgUrl, imgBare, code, bold, ital, strike, high, label] = m;
+    const i = base + m.index, j = i + s.length;
+    const add = (...marks) => out.push({ start: i, end: j, marks });
+    if (imgUrl !== undefined) add([i, i + 2], [i + 2 + imgCap.length, j]);
+    else if (imgBare) add([i, j]);
+    else if (code) add([i, i + 1], [j - 1, j]);
+    else if (bold || ital || strike || high) {
+      add([i, i + 2], [j - 2, j]);
+      markers(s.slice(2, -2), i + 2, out);
+    } else if (label) {
+      add([i, i + 1], [i + 1 + label.length, j]);
+      if (!/https?:\/\/|\]\(/.test(label)) markers(label, i + 1, out);
+    }
+  }
+  return out;
+}
+
 // Link text may be styled (**bold** etc.) but must not contain more links.
 function formatPlain(text) {
   return /https?:\/\/|\]\(/.test(text) ? esc(text) : format(text);
