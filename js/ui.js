@@ -1225,6 +1225,9 @@ export class UI {
       if (!el.classList.contains('text')) return;
       if (el.dataset.new !== undefined) this.materialize(el);
       this.syncText(el);
+      // Typed markup (closing a **bold** pair, a [link](url)…) formats at
+      // once, the same as Ctrl+B does.
+      if (!e.isComposing) reformat(el);
     });
 
     m.addEventListener('paste', (e) => {
@@ -1672,6 +1675,19 @@ function hiddenMarks(text) {
     if (!sp.atomic) for (const [a, b] of sp.marks) for (let k = a; k < b; k++) hidden.add(k);
   }
   return { spans, hidden };
+}
+
+// Redraw el's formatting if its text now formats differently from what is
+// shown, keeping the caret where it was.
+const scratch = document.createElement('div');
+function reformat(el) {
+  scratch.innerHTML = format(el.textContent);
+  if (scratch.innerHTML === el.innerHTML) return;
+  const sel = getSelection();
+  const focused = sel.rangeCount && el.contains(sel.focusNode);
+  const off = focused ? getCaret(el) : null;
+  el.innerHTML = scratch.innerHTML;
+  if (off !== null) setCaret(el, off);
 }
 
 // Characters in el before a DOM position.
