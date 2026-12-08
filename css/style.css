@@ -354,7 +354,12 @@ body.dragging { overflow-anchor: none; }
 /* The dragged line, shown where it would land (see drag.js). */
 .drag-preview { pointer-events: none; }
 .drag-preview > .row { background: var(--sel); border-radius: 4px; }
-.drag-preview[data-place] > .row > .text { flex: 0 1 auto; }
+/* Dropping into a collapsed line: it lights up, the dragged line floats over it. */
+.item.drop-target { position: relative; }
+.item.drop-target > .row { background: var(--pick); outline: 2px solid var(--accent); outline-offset: -1px; border-radius: 4px; }
+.drag-preview.over { position: absolute; top: 9px; left: 22px; right: 0; opacity: .6; z-index: 5; }
+.drag-preview.over > .row { background: transparent; }
+.drag-preview.over > .row > .text { flex: 0 1 auto; }
 .drag-preview > .row > .drop-place {
   flex: none; align-self: center; margin: 0 8px;
   padding: 1px 7px; border-radius: 9px; font-size: 12px; white-space: nowrap;

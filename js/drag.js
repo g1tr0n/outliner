@@ -344,16 +344,16 @@ export class Drag {
       if (t.where === 'before') item.before(p);
       else if (t.where === 'after') item.after(p);
       else if (t.where === 'top' || t.where === 'into') {
-        // Into a collapsed line: shown just under it, labelled with where it goes.
-        p.dataset.place = t.where;
+        // Into a collapsed line: that line lights up, with the dragged one
+        // laid see-through over it and a tag saying where inside it goes.
+        p.classList.add('over');
         const tag = document.createElement('span');
         tag.className = 'drop-place';
         tag.textContent = t.where === 'top' ? 'first inside' : 'last inside';
         p.querySelector('.text').after(tag);
-        const kids = this.previewWrap = document.createElement('div');
-        kids.className = 'children';
-        item.append(kids);
-        kids.append(p);
+        item.classList.add('drop-target');
+        this.dropTarget = item;
+        item.append(p);
       } else {
         let kids = item.querySelector(':scope > .children');
         if (!kids) { // no list showing (a leaf, or collapsed, which stays closed)
@@ -386,6 +386,8 @@ export class Drag {
   clearPreview() {
     this.preview?.remove();
     this.previewWrap?.remove();
+    this.dropTarget?.classList.remove('drop-target');
+    this.dropTarget = null;
     this.preview = this.previewWrap = null;
     this.previewKey = '';
   }
