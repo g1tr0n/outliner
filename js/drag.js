@@ -13,8 +13,9 @@
 //   item row      takes that row's spot, below the line above it: pointing right
 //                 of that line's text = its first child; left of the last line
 //                 in a group = after its parent; otherwise its next sibling.
-//                 A collapsed line stays closed: right of its text = first
-//                 inside it, far right (END_SHIFT) = last inside it
+//                 Over a collapsed line (below its top edge), or right of it
+//                 from the line below: into it, which stays closed = first
+//                 inside, far right (END_SHIFT) = last inside
 //   above lines   first child of the zoomed item
 //   below lines   after the last top-level item
 //   sidebar doc   item: middle = move into that document, edges = becomes a
@@ -268,6 +269,12 @@ export class Drag {
     // The preview takes the spot of the line under the pointer, so the pointer
     // is always on it. Over the dragged line itself, that's its own spot; below
     // a table's first line (over its cells), the spot after the table.
+    // Over most of a collapsed line (all but its top edge, which takes its
+    // spot as usual): into it, first inside, or last when far right.
+    const at = lines[lo];
+    if (at.collapsed && allowed(at.id) && y <= at.bottom && y > at.top + (at.bottom - at.top) * 0.35) {
+      return { id: at.id, where: s.x > at.textLeft + END_SHIFT ? 'into' : 'top' };
+    }
     let slot = lo;
     let own = false;
     if (!allowed(lines[lo].id)) {
@@ -335,6 +342,23 @@ export class Drag {
     this.clearPreview();
     if (!t) return;
     const main = $('#outline');
+    if (t.where === 'top' || t.where === 'into') {
+      // Into a collapsed line: that line lights up, with a tag on its left
+      // saying which end it goes to. No copy of the dragged line.
+      const item = main.querySelector(`.item[data-item="${t.id}"]`);
+      if (!item) return;
+      const tag = document.createElement('span');
+      tag.className = 'drop-place';
+      tag.textContent = t.where === 'top' ? 'first' : 'last';
+      item.querySelector(':scope > .row').append(tag);
+      item.classList.add('drop-target');
+      // No room left of the line (narrow screen): over its start instead.
+      if (tag.getBoundingClientRect().left < 2) tag.classList.add('inside');
+      this.dropTarget = item;
+      this.preview = tag;
+      this.previewKey = key;
+      return;
+    }
     const p = this.previewEl();
     if (t.id === this.ui.zoom) {
       main.querySelector('.list')?.prepend(p);
@@ -343,18 +367,7 @@ export class Drag {
       if (!item) return;
       if (t.where === 'before') item.before(p);
       else if (t.where === 'after') item.after(p);
-      else if (t.where === 'top' || t.where === 'into') {
-        // Into a collapsed line: that line lights up, with the dragged one
-        // laid see-through over it and a tag saying where inside it goes.
-        p.classList.add('over');
-        const tag = document.createElement('span');
-        tag.className = 'drop-place';
-        tag.textContent = t.where === 'top' ? 'first inside' : 'last inside';
-        p.querySelector('.text').after(tag);
-        item.classList.add('drop-target');
-        this.dropTarget = item;
-        item.append(p);
-      } else {
+      else {
         let kids = item.querySelector(':scope > .children');
         if (!kids) { // no list showing (a leaf, or collapsed, which stays closed)
           kids = this.previewWrap = document.createElement('div');
