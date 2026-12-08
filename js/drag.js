@@ -12,7 +12,9 @@
 // Drop targets:
 //   item row      takes that row's spot, below the line above it: pointing right
 //                 of that line's text = its first child; left of the last line
-//                 in a group = after its parent; otherwise its next sibling
+//                 in a group = after its parent; otherwise its next sibling.
+//                 A collapsed line stays closed: right of its text = first
+//                 inside it, far right (END_SHIFT) = last inside it
 //   above lines   first child of the zoomed item
 //   below lines   after the last top-level item
 //   sidebar doc   item: middle = move into that document, edges = becomes a
@@ -24,6 +26,7 @@ const $ = (s) => document.querySelector(s);
 const LONG_PRESS = 350;
 const EDGE = 70; // px from top/bottom where the page auto-scrolls
 const INDENT = 28; // px per outline level (.children margin)
+const END_SHIFT = 180; // px right of a collapsed line's text start: drop at its end
 
 export class Drag {
   constructor(ui) {
@@ -210,6 +213,7 @@ export class Drag {
     const next = this.nextItem(src);
     if (t.where === 'before') return next?.dataset.item === t.id;
     if (t.where === 'after') return prev?.dataset.item === t.id;
+    if (t.where === 'into') return false; // into a collapsed line: never its own place
     const parent = src.parentElement.closest('.item')?.dataset.item ?? this.ui.zoom;
     return !prev && parent === t.id;
   }
@@ -234,6 +238,7 @@ export class Drag {
         bottom: r.bottom + top,
         textLeft: row.querySelector('.text').getBoundingClientRect().left,
         expanded: !!item.querySelector(':scope > .children'),
+        collapsed: !item.querySelector(':scope > .children') && this.ui.o.hasChildren(item.dataset.item),
         isTable: item.classList.contains('table-item'),
       };
     });
@@ -299,7 +304,12 @@ export class Drag {
     if (next && next.item.parentElement.closest('.item') === prev.item) {
       return allowed(next.id) ? { id: next.id, where: 'before' } : null;
     }
-    if (!prev.isTable && s.x > prev.textLeft + 40) return { id: prev.id, where: 'child' };
+    if (!prev.isTable && s.x > prev.textLeft + 40) {
+      // Into a collapsed line, which stays closed: first inside, or last
+      // inside when pointing well to the right.
+      if (prev.collapsed) return { id: prev.id, where: s.x > prev.textLeft + END_SHIFT ? 'into' : 'top' };
+      return { id: prev.id, where: 'child' };
+    }
     if (own) return null; // outdenting from its own spot is outdentTarget's
     // Left of a group's last line: climb out to the level the pointer is at.
     let at = prev;
@@ -333,7 +343,18 @@ export class Drag {
       if (!item) return;
       if (t.where === 'before') item.before(p);
       else if (t.where === 'after') item.after(p);
-      else {
+      else if (t.where === 'top' || t.where === 'into') {
+        // Into a collapsed line: shown just under it, labelled with where it goes.
+        p.dataset.place = t.where;
+        const tag = document.createElement('span');
+        tag.className = 'drop-place';
+        tag.textContent = t.where === 'top' ? 'first inside' : 'last inside';
+        p.querySelector('.text').after(tag);
+        const kids = this.previewWrap = document.createElement('div');
+        kids.className = 'children';
+        item.append(kids);
+        kids.append(p);
+      } else {
         let kids = item.querySelector(':scope > .children');
         if (!kids) { // no list showing (a leaf, or collapsed, which stays closed)
           kids = this.previewWrap = document.createElement('div');

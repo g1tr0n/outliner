@@ -778,6 +778,7 @@ export class UI {
       if (t.c) this.o.update(targetId, { c: false });
       return true;
     }
+    if (where === 'top') return !t.tb && this.o.move(src, targetId, null); // first child, stays collapsed
     if (where === 'into') {
       // Last child (dropping onto a document or folder in the sidebar).
       const kids = this.o.children(targetId).filter((k) => k.id !== src);
