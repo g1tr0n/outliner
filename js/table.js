@@ -32,8 +32,8 @@ export const tableMethods = {
       for (let i = 0; i < cols; i++) {
         const c = cells[i];
         html += c
-          ? `<td><div class="text cell${c.cl ? ` cl-${c.cl}` : ''}" contenteditable="plaintext-only" spellcheck="true" data-id="${c.id}">${format(c.t)}</div></td>`
-          : `<td><div class="text cell" contenteditable="plaintext-only" spellcheck="true" data-id="" data-new="${r.id}|${lastChildId(this.o, r.id) || ''}"></div></td>`;
+          ? `<td><div class="text cell${c.cl ? ` cl-${c.cl}` : ''}" contenteditable="plaintext-only" spellcheck="true" autocapitalize="off" data-id="${c.id}">${format(c.t)}</div></td>`
+          : `<td><div class="text cell" contenteditable="plaintext-only" spellcheck="true" autocapitalize="off" data-id="" data-new="${r.id}|${lastChildId(this.o, r.id) || ''}"></div></td>`;
       }
       html += `</tr>`;
     }

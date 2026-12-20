@@ -89,7 +89,7 @@ export class UI {
         ? `<p class="empty">No matches.</p>`
         : // Nothing here yet: an empty first line that becomes real when focused.
           `<div class="list"><div class="item" data-item=""><div class="row"><span class="zoom"></span>` +
-          `<span class="bullet"></span><div class="text" contenteditable="plaintext-only" spellcheck="true" data-id="" data-new="${this.zoom}|"></div></div></div></div>`;
+          `<span class="bullet"></span><div class="text" contenteditable="plaintext-only" spellcheck="true" autocapitalize="off" data-id="" data-new="${this.zoom}|"></div></div></div></div>`;
     this.main.innerHTML = html;
     this.renderCrumbs();
     this.renderSidebar();
@@ -113,7 +113,7 @@ export class UI {
         `<div class="item table-item${n.d ? ' done' : ''}" data-item="${n.id}">` +
         `<div class="row${n.h ? ` h${n.h}` : ''}">` +
         marker(true, open) +
-        `<div class="text${colorClass(n)}" contenteditable="plaintext-only" spellcheck="true" data-id="${n.id}" data-placeholder="Table">${format(n.t)}</div>` +
+        `<div class="text${colorClass(n)}" contenteditable="plaintext-only" spellcheck="true" autocapitalize="off" data-id="${n.id}" data-placeholder="Table">${format(n.t)}</div>` +
         `</div>` + (open ? this.renderTable(n) : '') + `</div>`
       );
     }
@@ -125,7 +125,7 @@ export class UI {
       `<div class="item${n.d ? ' done' : ''}" data-item="${n.id}">` +
       `<div class="row${n.h ? ` h${n.h}` : ''}">` +
       marker(has, open) +
-      `<div class="text${colorClass(n)}" contenteditable="plaintext-only" spellcheck="true" data-id="${n.id}">${format(n.t)}</div>` +
+      `<div class="text${colorClass(n)}" contenteditable="plaintext-only" spellcheck="true" autocapitalize="off" data-id="${n.id}">${format(n.t)}</div>` +
       `</div>` +
       (inner ? `<div class="children">${inner}</div>` : '') +
       `</div>`
