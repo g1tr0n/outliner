@@ -351,9 +351,6 @@ body.line-select #outline { user-select: none; -webkit-user-select: none; }
 body.dragging, body.dragging * { cursor: grabbing !important; user-select: none !important; }
 body.dragging { overflow-anchor: none; }
 .drag-src { opacity: .4; }
-/* The dragged line, shown where it would land (see drag.js). */
-.drag-preview { pointer-events: none; }
-.drag-preview > .row { background: var(--sel); border-radius: 4px; }
 /* Dropping into a collapsed line: it lights up, a first / last tag on its left. */
 .item.drop-target > .row { position: relative; background: var(--pick); outline: 2px solid var(--accent); outline-offset: -1px; border-radius: 4px; }
 .drop-place {

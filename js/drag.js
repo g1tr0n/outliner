@@ -4,15 +4,15 @@
 //   mouse: press and move a few pixels to start dragging
 //   touch: long-press (~350ms) to start, so normal taps and scrolling still work
 //
-// A dragged item is shown as a copy of its line where it would land, with the
-// other lines reflowing around it; the original stays greyed until the drop.
-// Targets are worked out from where the lines were when the drag started, so
-// the reflow can't change what the pointer is over. Collapsed lines stay closed.
+// A blue line between two lines shows where a dragged item would land, starting
+// at the level it would get. Nothing else moves: the original stays greyed in
+// its place until the drop, and collapsed lines stay closed.
 //
 // Drop targets:
-//   item row      takes that row's spot, below the line above it: pointing right
-//                 of that line's text = its first child; left of the last line
-//                 in a group = after its parent; otherwise its next sibling.
+//   item row      the gap nearest the pointer (above or below the row). Pointing
+//                 right of the text of the line above the gap = its first child;
+//                 left of the last line in a group = after its parent;
+//                 otherwise its next sibling.
 //                 Over a collapsed line (below its top edge), or right of it
 //                 from the line below: into it, which stays closed = first
 //                 inside, far right (END_SHIFT) = last inside
@@ -209,8 +209,7 @@ export class Drag {
   // below it, just below the line above it, or first under its own parent.)
   isCurrentPlace(t) {
     const src = this.s.src;
-    let prev = src.previousElementSibling;
-    if (prev && prev === this.preview) prev = prev.previousElementSibling;
+    const prev = src.previousElementSibling;
     const next = this.nextItem(src);
     if (t.where === 'before') return next?.dataset.item === t.id;
     if (t.where === 'after') return prev?.dataset.item === t.id;
@@ -219,8 +218,8 @@ export class Drag {
     return !prev && parent === t.id;
   }
 
-  // Where the outline's lines are, in page coordinates, with no preview in the
-  // way. Tables count as one line (their cells aren't drop targets).
+  // Where the outline's lines are, in page coordinates. Tables count as one
+  // line, cells included (they aren't drop targets).
   snapshot() {
     const main = $('#outline');
     this.clearPreview();
@@ -232,7 +231,8 @@ export class Drag {
     const top = scrollY;
     this.lines = items.map((item) => {
       const row = item.querySelector(':scope > .row');
-      const r = row.getBoundingClientRect();
+      const isTable = item.classList.contains('table-item');
+      const r = (isTable ? item : row).getBoundingClientRect();
       return {
         item, row, id: item.dataset.item,
         top: r.top + top,
@@ -240,7 +240,7 @@ export class Drag {
         textLeft: row.querySelector('.text').getBoundingClientRect().left,
         expanded: !!item.querySelector(':scope > .children'),
         collapsed: !item.querySelector(':scope > .children') && this.ui.o.hasChildren(item.dataset.item),
-        isTable: item.classList.contains('table-item'),
+        isTable,
       };
     });
     this.byItem = new Map(this.lines.map((l) => [l.item, l]));
@@ -266,15 +266,13 @@ export class Drag {
       if (lines[mid].top <= y) lo = mid;
       else hi = mid - 1;
     }
-    // The preview takes the spot of the line under the pointer, so the pointer
-    // is always on it. Over the dragged line itself, that's its own spot; below
-    // a table's first line (over its cells), the spot after the table.
-    // Over most of a collapsed line (all but its top edge, which takes its
-    // spot as usual): into it, first inside, or last when far right.
+    // Over most of a collapsed line (all but its top edge, which means the gap
+    // above it): into it, first inside, or last when far right.
     const at = lines[lo];
     if (at.collapsed && allowed(at.id) && y <= at.bottom && y > at.top + (at.bottom - at.top) * 0.35) {
       return { id: at.id, where: s.x > at.textLeft + END_SHIFT ? 'into' : 'top' };
     }
+    // Otherwise the nearest gap. Over the dragged line itself: its own spot.
     let slot = lo;
     let own = false;
     if (!allowed(lines[lo].id)) {
@@ -282,7 +280,7 @@ export class Drag {
       slot = lines.findIndex((l) => l.id === s.id);
       const out = this.outdentTarget(lines[slot]);
       if (out) return out;
-    } else if (y > lines[lo].bottom) slot = lo + 1;
+    } else if (y > (at.collapsed ? at.bottom : (at.top + at.bottom) / 2)) slot = lo + 1;
     return this.slotTarget(slot, allowed, own);
   }
 
@@ -318,9 +316,10 @@ export class Drag {
       return { id: prev.id, where: 'child' };
     }
     if (own) return null; // outdenting from its own spot is outdentTarget's
-    // Left of a group's last line: climb out to the level the pointer is at.
+    // Left of a group's last line: climb out to the level the pointer is at
+    // (halfway between two levels' bullets, so on a bullet means its level).
     let at = prev;
-    while (s.x < at.textLeft && !this.nextItem(at.item)) {
+    while (s.x < at.textLeft - INDENT && !this.nextItem(at.item)) {
       const up = this.byItem.get(at.item.parentElement.closest('.item'));
       if (!up) break;
       at = up;
@@ -331,77 +330,54 @@ export class Drag {
   // The sibling below an item, ignoring the one being dragged.
   nextItem(item) {
     let next = item.nextElementSibling;
-    while (next && (next === this.s.src || next === this.preview)) next = next.nextElementSibling;
+    if (next === this.s.src) next = next.nextElementSibling;
     return next;
   }
 
-  // Show a copy of the dragged line at the target, reflowing the lines below.
+  // Show where the drop would go: a line in the gap, or a lit-up collapsed line.
   showPreview(t) {
+    if (t && t.where !== 'top' && t.where !== 'into') {
+      this.clearPreview();
+      return this.showGap(t);
+    }
     const key = t ? `${t.id}|${t.where}` : '';
     if (key === this.previewKey && (!t || this.preview?.isConnected)) return;
     this.clearPreview();
     if (!t) return;
-    const main = $('#outline');
-    if (t.where === 'top' || t.where === 'into') {
-      // Into a collapsed line: that line lights up, with a tag on its left
-      // saying which end it goes to. No copy of the dragged line.
-      const item = main.querySelector(`.item[data-item="${t.id}"]`);
-      if (!item) return;
-      const tag = document.createElement('span');
-      tag.className = 'drop-place';
-      tag.textContent = t.where === 'top' ? 'first' : 'last';
-      item.querySelector(':scope > .row').append(tag);
-      item.classList.add('drop-target');
-      // No room left of the line (narrow screen): over its start instead.
-      if (tag.getBoundingClientRect().left < 2) tag.classList.add('inside');
-      this.dropTarget = item;
-      this.preview = tag;
-      this.previewKey = key;
-      return;
-    }
-    const p = this.previewEl();
-    if (t.id === this.ui.zoom) {
-      main.querySelector('.list')?.prepend(p);
-    } else {
-      const item = main.querySelector(`.item[data-item="${t.id}"]`);
-      if (!item) return;
-      if (t.where === 'before') item.before(p);
-      else if (t.where === 'after') item.after(p);
-      else {
-        let kids = item.querySelector(':scope > .children');
-        if (!kids) { // no list showing (a leaf, or collapsed, which stays closed)
-          kids = this.previewWrap = document.createElement('div');
-          kids.className = 'children';
-          item.append(kids);
-        }
-        kids.prepend(p);
-      }
-    }
-    this.preview = p;
+    // Into a collapsed line: that line lights up, with a tag on its left
+    // saying which end it goes to.
+    const item = $(`#outline .item[data-item="${t.id}"]`);
+    if (!item) return;
+    const tag = document.createElement('span');
+    tag.className = 'drop-place';
+    tag.textContent = t.where === 'top' ? 'first' : 'last';
+    item.querySelector(':scope > .row').append(tag);
+    item.classList.add('drop-target');
+    // No room left of the line (narrow screen): over its start instead.
+    if (tag.getBoundingClientRect().left < 2) tag.classList.add('inside');
+    this.dropTarget = item;
+    this.preview = tag;
     this.previewKey = key;
   }
 
-  previewEl() {
-    const src = this.s.src;
-    const p = document.createElement('div');
-    p.className = `item drag-preview${src.classList.contains('done') ? ' done' : ''}`;
-    const row = src.querySelector(':scope > .row').cloneNode(true);
-    row.classList.remove('selected');
-    // It's only a picture: nothing should find or edit it as the real line.
-    const text = row.querySelector('.text');
-    text.removeAttribute('contenteditable');
-    delete text.dataset.id;
-    row.querySelector('.bullet')?.classList.remove('open');
-    p.append(row);
-    return p;
+  // The blue line for a drop before / after a line or as its first child. It
+  // starts at the bullet the dropped line would have.
+  showGap({ id, where }) {
+    const first = id === this.ui.zoom; // top of the page = above the first line
+    const line = first ? this.lines[0] : this.lines.find((l) => l.id === id);
+    if (!line) return;
+    const above = first || where === 'before';
+    const row = line.row.getBoundingClientRect();
+    const bullet = line.row.querySelector('.bullet').getBoundingClientRect();
+    const y = above ? row.top : line.item.getBoundingClientRect().bottom;
+    this.showLine(y, bullet.left + (!first && where === 'child' ? INDENT : 0), row.right);
   }
 
   clearPreview() {
     this.preview?.remove();
-    this.previewWrap?.remove();
     this.dropTarget?.classList.remove('drop-target');
     this.dropTarget = null;
-    this.preview = this.previewWrap = null;
+    this.preview = null;
     this.previewKey = '';
   }
 }
