@@ -13,9 +13,9 @@
 //                 right of the text of the line above the gap = its first child;
 //                 left of the last line in a group = after its parent;
 //                 otherwise its next sibling.
-//                 Over a collapsed line (below its top edge), or right of it
-//                 from the line below: into it, which stays closed = first
-//                 inside, far right (END_SHIFT) = last inside
+//                 Over a collapsed line (below its top edge): into it, which
+//                 stays closed = first inside, far right (END_SHIFT) = last
+//                 inside. The gap below it is always after it, never inside
 //   above lines   first child of the zoomed item
 //   below lines   after the last top-level item
 //   sidebar doc   item: middle = move into that document, edges = becomes a
@@ -309,12 +309,8 @@ export class Drag {
     if (next && next.item.parentElement.closest('.item') === prev.item) {
       return allowed(next.id) ? { id: next.id, where: 'before' } : null;
     }
-    if (!prev.isTable && s.x > prev.textLeft + 40) {
-      // Into a collapsed line, which stays closed: first inside, or last
-      // inside when pointing well to the right.
-      if (prev.collapsed) return { id: prev.id, where: s.x > prev.textLeft + END_SHIFT ? 'into' : 'top' };
-      return { id: prev.id, where: 'child' };
-    }
+    // (Going into a collapsed line takes pointing at that line itself.)
+    if (!prev.isTable && !prev.collapsed && s.x > prev.textLeft + 40) return { id: prev.id, where: 'child' };
     if (own) return null; // outdenting from its own spot is outdentTarget's
     // Left of a group's last line: climb out to the level the pointer is at
     // (halfway between two levels' bullets, so on a bullet means its level).
