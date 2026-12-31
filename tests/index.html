@@ -360,7 +360,7 @@ test('restore bumps m only on changed nodes', () => {
 });
 
 test('format keeps raw text as textContent', () => {
-  for (const t of ['plain', '**bold** and __it__ `c<o>de`', 'see https://example.com/a?b=1&c=2.', 'snake_case and *stars*', '<script>x<\/script>', '']) {
+  for (const t of ['plain', '**bold** and __it__ `c<o>de`', 'see https://example.com/a?b=1&c=2.', 'snake_case and *stars*', '---', '-----  ', 'a --- b', '<script>x<\/script>', '']) {
     const div = document.createElement('div');
     div.innerHTML = format(t);
     eq(div.textContent, t, `for ${t}`);
@@ -396,6 +396,10 @@ test('format keeps raw text as textContent', () => {
   eq(d.querySelector('i > b')?.textContent, 'both', 'italic contains bold');
   d.innerHTML = format('~~**==x==**~~');
   eq(d.querySelector('s > b > mark')?.textContent, 'x', 'three levels');
+  for (const [t, hr] of [['---', 1], ['-----  ', 1], ['--', 0], ['a ---', 0], ['--- a', 0]]) {
+    d.innerHTML = format(t);
+    eq(d.querySelectorAll('.hr').length, hr, 'rule ' + t);
+  }
   d.innerHTML = format('a __b__ *c*');
   eq(d.querySelector('i').textContent, 'b');
   eq(d.querySelectorAll('i, b').length, 1, 'single * is plain text');

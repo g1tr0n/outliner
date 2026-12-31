@@ -1,6 +1,7 @@
 // Inline formatting for item text (Dynalist style): `code`, **bold**,
 // __italic__, ~~strikethrough~~, ==highlight==, [link text](url), bare links,
 // and image links: ![caption](url) or !https://… (preview pops up on hover).
+// A line that is just --- (three or more dashes) is a horizontal rule.
 //
 // The produced HTML always has exactly the raw text as its textContent: the
 // markup characters are kept in <span class="md"> elements that CSS hides
@@ -45,6 +46,9 @@ const wrap = (mark, tag, s) => md(mark) + `<${tag}>${format(s.slice(mark.length,
 
 export function format(text) {
   if (!text) return '';
+  // Nothing but dashes: a horizontal rule (CSS shows the dashes while editing,
+  // and draws it only for outline lines, not titles or table cells).
+  if (/^-{3,}\s*$/.test(text)) return `<span class="hr">${esc(text)}</span>`;
   let out = '';
   let last = 0;
   for (const m of text.matchAll(RE)) {
