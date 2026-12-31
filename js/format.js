@@ -46,8 +46,8 @@ const wrap = (mark, tag, s) => md(mark) + `<${tag}>${format(s.slice(mark.length,
 
 export function format(text) {
   if (!text) return '';
-  // Nothing but dashes: a horizontal rule (CSS shows the dashes while editing,
-  // and draws it only for outline lines, not titles or table cells).
+  // Nothing but dashes: a horizontal rule (CSS shows the dashes while editing
+  // if show-md is on, and draws it only for outline lines, not titles or cells).
   if (/^-{3,}\s*$/.test(text)) return `<span class="hr">${esc(text)}</span>`;
   let out = '';
   let last = 0;

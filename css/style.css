@@ -376,9 +376,12 @@ body.dragging { overflow-anchor: none; }
 .md { display: none; }
 /* Settings → "Show formatting characters while editing" (Ctrl+M). */
 body.show-md .text:focus .md { display: inline; color: var(--muted); }
-/* A line of just "---": a horizontal rule, except while editing it. */
-.row > .text:not(.title, :focus) > .hr {
-  display: inline-block; width: 100%; vertical-align: top; color: transparent;
+/* A line of just "---": a horizontal rule. Like other formatting characters,
+   the dashes show only while editing with Ctrl+M on. */
+body.show-md .row > .text:focus > .hr { color: var(--muted); }
+.row > .text:not(.title, :focus) > .hr,
+body:not(.show-md) .row > .text:not(.title) > .hr {
+  display: inline-block; width: 100%; vertical-align: top; color: transparent; caret-color: var(--fg);
   background: linear-gradient(var(--muted), var(--muted)) center / 100% 2px no-repeat;
 }
 .text code { font-family: var(--mono); font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 0 3px; }
